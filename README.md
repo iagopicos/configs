@@ -2,7 +2,7 @@
 
 Mis dotfiles.
 
-## Neovim (LazyVim) en Debian 13
+## Neovim (LazyVim) en Fedora
 
 ```sh
 git clone https://github.com/iagopicos/configs ~/configs
@@ -12,9 +12,8 @@ cd ~/configs
 
 El script:
 
-- Instala las dependencias con `apt` (ripgrep, fd, fzf, node, python, go, lazygit...).
-- Descarga Neovim estable de GitHub en `~/.local/opt/nvim`, porque la versión de apt (0.10) es demasiado antigua para LazyVim.
-- Instala `tree-sitter` y JetBrainsMono Nerd Font.
+- Instala Neovim y las dependencias con `dnf` (ripgrep, fd, fzf, node, python, go, lazygit, tree-sitter...).
+- Instala JetBrainsMono Nerd Font.
 - Enlaza `~/.config/nvim` con `~/configs/nvim` (si ya había una config, la guarda como `.bak`).
 - Instala los plugins con las versiones fijadas en `lazy-lock.json`.
 

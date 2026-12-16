@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala la config de LazyVim de este repo en Debian 13 (Trixie).
+# Instala la config de LazyVim de este repo en Fedora.
 #
 #   ./install.sh           Neovim + dependencias + config
 #   ./install.sh --latex   lo mismo, y además LaTeX (texlive, latexmk, zathura)
@@ -9,44 +9,48 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN="$HOME/.local/bin"
-OPT="$HOME/.local/opt"
 WITH_LATEX=false
 [[ "${1:-}" == "--latex" ]] && WITH_LATEX=true
 
 say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
-if [[ "$(uname -m)" != "x86_64" ]]; then
-  echo "Este script está pensado para x86_64." >&2
+if ! command -v dnf >/dev/null; then
+  echo "Este script es para Fedora (no encuentro dnf)." >&2
   exit 1
 fi
 
-mkdir -p "$BIN" "$OPT"
+mkdir -p "$BIN"
 export PATH="$BIN:$PATH"
 
-# --- Paquetes de Debian ------------------------------------------------------
-say "Instalando paquetes con apt (pedirá la contraseña de sudo)"
+# --- Paquetes de Fedora ------------------------------------------------------
+say "Instalando paquetes con dnf (pedirá la contraseña de sudo)"
 PKGS=(
-  git curl wget unzip tar gzip xz-utils build-essential
+  neovim
+  git curl wget unzip tar gzip xz
+  gcc gcc-c++ make
   ripgrep fd-find fzf
   nodejs npm
-  python3 python3-venv python3-pip python3-pynvim
-  golang-go
+  python3 python3-pip python3-neovim
+  golang
   wl-clipboard xclip
-  fontconfig imagemagick
+  fontconfig ImageMagick
 )
-$WITH_LATEX && PKGS+=(texlive-xetex texlive-latex-extra latexmk zathura)
+$WITH_LATEX && PKGS+=(texlive-scheme-medium texlive-xetex latexmk zathura zathura-pdf-mupdf)
 
-sudo apt-get update
-sudo apt-get install -y "${PKGS[@]}"
+sudo dnf install -y "${PKGS[@]}"
 
-# Debian llama "fdfind" a fd; LazyVim lo busca como "fd"
-ln -sf "$(command -v fdfind)" "$BIN/fd"
+# LazyVim necesita Neovim 0.11 o más (Fedora suele traer una versión reciente)
+nvim_minor="$(nvim --version | head -1 | sed -E 's/NVIM v0\.([0-9]+).*/\1/')"
+if (( nvim_minor < 11 )); then
+  echo "La versión de Neovim de dnf es demasiado antigua: $(nvim --version | head -1)" >&2
+  echo "LazyVim necesita 0.11 o más." >&2
+  exit 1
+fi
+nvim --version | head -1
 
-# --- lazygit -----------------------------------------------------------------
+# --- lazygit y tree-sitter: de dnf si están, si no de GitHub -----------------
 say "lazygit"
-if apt-cache show lazygit >/dev/null 2>&1; then
-  sudo apt-get install -y lazygit
-else
+if ! sudo dnf install -y lazygit 2>/dev/null; then
   version="$(curl -fsSL https://api.github.com/repos/jesseduffield/lazygit/releases/latest | grep -Po '"tag_name": *"v\K[^"]*')"
   tmp="$(mktemp -d)"
   curl -fsSL "https://github.com/jesseduffield/lazygit/releases/download/v${version}/lazygit_${version}_Linux_x86_64.tar.gz" | tar -xz -C "$tmp" lazygit
@@ -54,20 +58,11 @@ else
   rm -rf "$tmp"
 fi
 
-# --- Neovim (la de apt es la 0.10; LazyVim necesita 0.11 o más) ---------------
-say "Neovim (última versión estable de GitHub)"
-tmp="$(mktemp -d)"
-curl -fsSL https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz | tar -xz -C "$tmp"
-rm -rf "$OPT/nvim"
-mv "$tmp/nvim-linux-x86_64" "$OPT/nvim"
-rm -rf "$tmp"
-ln -sf "$OPT/nvim/bin/nvim" "$BIN/nvim"
-"$BIN/nvim" --version | head -1
-
-# --- tree-sitter CLI (nvim-treesitter lo usa para compilar parsers) -----------
 say "tree-sitter CLI"
-curl -fsSL https://github.com/tree-sitter/tree-sitter/releases/latest/download/tree-sitter-linux-x64.gz | gunzip > "$BIN/tree-sitter"
-chmod +x "$BIN/tree-sitter"
+if ! sudo dnf install -y tree-sitter-cli 2>/dev/null; then
+  curl -fsSL https://github.com/tree-sitter/tree-sitter/releases/latest/download/tree-sitter-linux-x64.gz | gunzip > "$BIN/tree-sitter"
+  chmod +x "$BIN/tree-sitter"
+fi
 
 # --- Nerd Font ---------------------------------------------------------------
 say "JetBrainsMono Nerd Font"
@@ -93,16 +88,11 @@ ln -s "$REPO_DIR/nvim" "$target"
 
 # --- Plugins -----------------------------------------------------------------
 say "Instalando plugins (versiones de lazy-lock.json)"
-"$BIN/nvim" --headless "+Lazy! restore" +qa
-
-# --- PATH --------------------------------------------------------------------
-if ! grep -qs 'HOME/.local/bin' "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile"; then
-  echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
-fi
+nvim --headless "+Lazy! restore" +qa
 
 say "Listo"
 cat <<EOF
-- Abre una terminal nueva (para cargar el PATH) y ejecuta: nvim
+- Ejecuta: nvim
 - La primera vez, Mason descargará los LSP y formateadores (tarda unos minutos).
 - Pon "JetBrainsMono Nerd Font" como fuente de tu terminal para ver los iconos.
 $($WITH_LATEX || echo "- LaTeX no se ha instalado. Si lo necesitas: ./install.sh --latex")
